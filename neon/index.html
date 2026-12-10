@@ -291,7 +291,7 @@ summary{cursor:pointer;font-weight:600}
           <summary>Como jogar</summary>
           <ul class="how">
             <li><b>Largada:</b> há uma rotatória em cada lateral do tabuleiro. Cada piloto escolhe uma e larga virado para dentro. Com mais de 4 pilotos, algumas rotatórias são divididas. Quem entra numa rotatória lateral dá a volta e retorna ao tabuleiro.</li>
-            <li><b>Pavimentação:</b> até 3 ações por turno: colocar uma peça da mão numa casa vazia, remover, girar, trocar duas peças vizinhas, ou descartar e comprar. Peças com parafuso e peças com carrinho não mudam.</li>
+            <li><b>Pavimentação:</b> até 3 ações por turno: colocar uma peça da mão numa casa vazia, remover, girar, trocar duas peças vizinhas, ou descartar e comprar. Peças com parafuso (todas começam no tabuleiro) e peças com carrinho não mudam.</li>
             <li><b>Movimentação:</b> o carrinho anda tantas casas quanto a marcha, seguindo a pista. Sem batida, sobe uma marcha (até 5).</li>
             <li><b>Batidas:</b> sair do tabuleiro, cair em casa sem pista, entrar em pista desconectada ou entrar na casa de um adversário. Quem bate volta, inverte e perde uma marcha.</li>
             <li><b>Acertou alguém?</b> Você ganha um marcador da cor dele, e ele perde uma marcha e se reposiciona (nunca de frente para você).</li>
@@ -920,8 +920,15 @@ function newGame(){
   shuffle(bag);
   const board=Array(25).fill(null);
   const frac={cheio:1,parcial:.7,metade:.5}[cfg.fill]||.7;
-  const cells=shuffle([...Array(25).keys()]).slice(0,Math.round(25*frac));
-  for(const i of cells){const t=bag.pop();if(!t)break;t.rot=Math.floor(Math.random()*4);board[i]=t;}
+  // Peças com parafuso começam todas no tabuleiro (fora das casas de entrada das rotatórias)
+  const ENTRY=[2,10,14,22];
+  const bolts=bag.filter(t=>TYPES[t.t].bolt);
+  for(let k=bag.length-1;k>=0;k--)if(TYPES[bag[k].t].bolt)bag.splice(k,1);
+  const free=shuffle([...Array(25).keys()].filter(i=>!ENTRY.includes(i)));
+  for(const t of bolts.slice(0,free.length)){const i=free.pop();t.rot=Math.floor(Math.random()*4);board[i]=t;}
+  const target=Math.max(Math.round(25*frac),bolts.length);
+  const empty=shuffle([...Array(25).keys()].filter(i=>!board[i]));
+  for(const i of empty.slice(0,Math.max(0,target-bolts.length))){const t=bag.pop();if(!t)break;t.rot=Math.floor(Math.random()*4);board[i]=t;}
   S={cfg,players,board,bag,discard:[],phase:'start',turn:0,actions:0,turnNo:0,log:[],order:[],placeIdx:0,winner:null,busy:false};
   players.forEach(p=>{for(let k=0;k<cfg.hand;k++){const t=draw(S);if(t)p.hand.push(t);}});
   const first=Math.floor(Math.random()*players.length);
@@ -1312,6 +1319,7 @@ function renderSide(){
     `${c.actions} ações de pavimentação por turno; marcha máxima ${c.maxGear}.`,
     'Quem bate (em parede, buraco, pista desconectada ou adversário) volta, inverte e perde uma marcha.',
     'Largada nas 4 rotatórias laterais; entrar numa delas conta 1 casa e faz o retorno.',
+    `Todas as peças com parafuso (${(c.counts.parR||0)+(c.counts.parX||0)}) começam fixas no tabuleiro.`,
     'Peça removida volta para o saco.',
     'O atingido escolhe para onde fica virado, nunca de frente para quem bateu.',
     `Bots no nível ${(BOTLV[c.botLevel]||BOTLV.medio).name.toLowerCase()}.`,
