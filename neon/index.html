@@ -48,24 +48,24 @@ h1,h2,h3{margin:0;font-family:var(--display);font-weight:400;text-wrap:balance}
 .setup-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
 @media(max-width:820px){.setup-grid{grid-template-columns:minmax(0,1fr)}}
 .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.slot{display:grid;grid-template-columns:40px minmax(0,1fr) 112px 104px;gap:10px;align-items:center}
-@media(max-width:520px){.slot{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr)}.slot input[type=text]{grid-column:2/4}.slot select:first-of-type{grid-column:2}}
+.slot{display:grid;grid-template-columns:40px minmax(0,1fr) 150px 116px;gap:10px;align-items:center}
+@media(max-width:520px){.slot{grid-template-columns:34px minmax(0,1.7fr) minmax(0,1fr)}.slot select{padding:8px 4px 8px 6px;font-size:14px}.slot input[type=text]{grid-column:2/4}.slot select:first-of-type{grid-column:2}}
 .carpic{width:40px;height:40px;grid-row:span 1;filter:drop-shadow(0 0 6px var(--c))}
 .carpic svg{width:100%;height:100%}
 .slot.off .carpic{opacity:.3;filter:none}
 .swatch{width:30px;height:30px;border-radius:9px;box-shadow:0 0 12px var(--c);background:var(--c)}
 .slot.off .swatch{opacity:.25;box-shadow:none}
-input[type=text],input[type=number],select{box-sizing:border-box;background:#0b0918;border:1px solid var(--line);border-radius:9px;color:var(--fg);padding:8px 10px;font:inherit;min-width:0;width:100%}
+input[type=text],input[type=number],select{box-sizing:border-box;text-overflow:clip;background:#0b0918;border:1px solid var(--line);border-radius:9px;color:var(--fg);padding:8px 10px;font:inherit;min-width:0;width:100%}
 input[type=number]{width:72px}
 .botlv{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:12px}
 .botlv label{display:flex;flex-direction:column;gap:2px;min-width:0}
 .botlv label span{font-size:12px}
 .botlv select{flex:none;width:auto;min-width:118px;padding-right:30px}
 .rules-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
-.counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .count{display:flex;align-items:center;gap:8px;background:#0b0918;border:1px solid var(--line);border-radius:10px;padding:6px}
 .count svg{width:38px;height:38px;flex:none;border-radius:6px}
-.count span{flex:1;font-size:12px;line-height:1.2;min-width:0}
+.count span{flex:1;font-size:12px;line-height:1.2;min-width:0;overflow-wrap:anywhere}
 .count input{width:52px;padding:6px}
 details{border-top:1px solid var(--line);padding-top:10px}
 summary{cursor:pointer;font-weight:600}
@@ -313,6 +313,8 @@ summary{cursor:pointer;font-weight:600}
           <label for="cfg-ileso">Vencedor precisa estar ileso (nunca atingido)</label><input type="checkbox" id="cfg-ileso">
           <label for="cfg-fill">Tabuleiro inicial</label>
           <select id="cfg-fill" style="width:auto"><option value="parcial">Parcial (~70%)</option><option value="cheio">Cheio</option><option value="metade">Metade</option></select>
+          <label for="cfg-build">Montagem do tabuleiro</label>
+          <select id="cfg-build" style="width:auto"><option value="sorteio">Sorteada</option><option value="jogadores">Pelos jogadores</option></select>
         </div>
         <details open>
           <summary>Peças de pista · <span id="tile-total"></span></summary>
@@ -398,7 +400,7 @@ const M=1.0,PU=0.084,RB=0.38,UNIT=100/7;
 function pu(v){return v<0?RB:v>4?7-RB:M+PU+(v+0.5)*((5-2*PU)/5);}
 function px(v){return pu(v)*UNIT;}
 const DEF_COUNTS={reta:16,curva:18,cruz:8,bif:6,rot:4,cul:4,tunel:4,boostR:4,boostC:2};
-const DEF_CFG={hand:3,actions:3,maxGear:5,refill:true,ileso:false,bolts:3,fill:'parcial',botLevel:'medio',counts:{...DEF_COUNTS}};
+const DEF_CFG={hand:3,actions:3,maxGear:5,refill:true,ileso:false,bolts:3,fill:'parcial',build:'sorteio',botLevel:'medio',counts:{...DEF_COUNTS}};
 const BOTLV={facil:{name:'Fácil',acts:1,look:false,noise:60,rand:.4,skip:.35,risk:false},medio:{name:'Médio',acts:2,look:true,noise:14,rand:.1,skip:0,risk:false},dificil:{name:'Difícil',acts:3,look:true,noise:0,rand:0,skip:0,risk:true}};
 const botLv=()=>BOTLV[S.cfg.botLevel]||BOTLV.medio;
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -920,22 +922,71 @@ function newGame(){
   shuffle(bag);
   const board=Array(25).fill(null);
   const frac={cheio:1,parcial:.7,metade:.5}[cfg.fill]||.7;
-  const cells=shuffle([...Array(25).keys()]).slice(0,Math.round(25*frac));
-  for(const i of cells){const t=bag.pop();if(!t)break;t.rot=Math.floor(Math.random()*4);board[i]=t;}
+  const target=Math.round(25*frac),manual=cfg.build==='jogadores';
+  if(!manual){const cells=shuffle([...Array(25).keys()]).slice(0,target);
+  for(const i of cells){const t=bag.pop();if(!t)break;t.rot=Math.floor(Math.random()*4);board[i]=t;}}
   // Peças parafusadas: qualquer modelo já no tabuleiro, sorteadas fora das casas de entrada das rotatórias
   const ENTRY=[2,10,14,22];
   const fixable=shuffle([...Array(25).keys()].filter(i=>board[i]&&!ENTRY.includes(i)));
-  for(const i of fixable.slice(0,Math.max(0,cfg.bolts|0)))board[i].bolt=true;
-  S={cfg,players,board,bag,discard:[],phase:'start',turn:0,actions:0,turnNo:0,log:[],order:[],placeIdx:0,winner:null,busy:false};
+  if(!manual)for(const i of fixable.slice(0,Math.max(0,cfg.bolts|0)))board[i].bolt=true;
+  S={cfg,players,board,bag,discard:[],phase:manual?'build':'start',buildTarget:Math.min(target,25),buildCount:0,buildIdx:0,buildTile:null,turn:0,actions:0,turnNo:0,log:[],order:[],placeIdx:0,winner:null,busy:false};
   players.forEach(p=>{for(let k=0;k<cfg.hand;k++){const t=draw(S);if(t)p.hand.push(t);}});
   const first=Math.floor(Math.random()*players.length);
   S.order=players.map((_,i)=>(first+i)%players.length);
   Object.assign(UI,{selHand:null,selCell:null,swapFrom:null,prompt:null,undo:[]});
   carEls=[];carPrev=[];gEls=[];$('#cars').innerHTML='';
-  addLog(`Sorteio: ${nm(first)} começa. Cada piloto escolhe sua largada.`);
-  startStep();
+  if(manual){
+    addLog(`Sorteio: ${nm(first)} começa. Os pilotos montam o tabuleiro, uma peça por vez (${S.buildTarget} peças${cfg.bolts?`, as ${Math.min(cfg.bolts,S.buildTarget)} primeiras parafusadas`:''}).`);
+    buildStep();
+  }else{
+    addLog(`Sorteio: ${nm(first)} começa. Cada piloto escolhe sua largada.`);
+    startStep();
+  }
 }
-function curPid(){return S.phase==='start'?S.order[Math.min(S.placeIdx,S.order.length-1)]:S.turn;}
+const ENTRY_CELLS=[2,10,14,22];
+function buildPid(){return S.order[S.buildIdx%S.order.length];}
+function buildAllowed(i){return !S.board[i]&&!(S.buildTile&&S.buildTile.bolt&&ENTRY_CELLS.includes(i));}
+function nextBuildTile(){
+  const t=draw(S);if(!t)return null;
+  t.rot=0;if(S.buildCount<Math.max(0,S.cfg.bolts|0))t.bolt=true;
+  return t;
+}
+function buildScore(st,i,t){
+  const x=i%5,y=(i/5)|0,sd=sides(t);let v=0;
+  for(let d=0;d<4;d++){
+    const nx=x+D[d][0],ny=y+D[d][1],open=sd.includes(d);
+    if(nx<0||ny<0||nx>4||ny>4){const rb=roundAt(nx,ny);v+=open?(rb?4:-2):0;continue;}
+    const n=st.board[ny*5+nx];if(!n)continue;
+    const nopen=sides(n).includes((d+2)%4);
+    v+=open&&nopen?3:(open!==nopen?-1.5:0);
+  }
+  return v;
+}
+async function buildStep(){
+  if(S.buildCount>=S.buildTarget||!S.bag.length){
+    S.phase='start';S.buildTile=null;
+    addLog(`Tabuleiro pronto com ${S.board.filter(Boolean).length} peças. Agora cada piloto escolhe sua largada.`);
+    startStep();return;
+  }
+  if(!S.buildTile)S.buildTile=nextBuildTile();
+  UI.buildRot=0;render();
+  const pid=buildPid();
+  if(S.players[pid].bot){
+    S.busy=true;render();await sleep(500);
+    const L=botLv(),t=S.buildTile;let best=null,bv=-1e9;
+    for(let i=0;i<25;i++){if(!buildAllowed(i))continue;
+      for(const r of uniqRots(t)){const v=buildScore(S,i,{...t,rot:r})+(Math.random()-.5)*(L.noise/6+1);if(v>bv){bv=v;best={i,r};}}}
+    S.busy=false;
+    if(best)placeBuild(best.i,best.r);
+  }
+}
+function placeBuild(i,rot){
+  const pid=buildPid(),t=S.buildTile;if(!t||!buildAllowed(i))return;
+  t.rot=rot;S.board[i]=t;S.buildTile=null;S.buildCount++;S.buildIdx++;
+  addLog(`${nm(pid)} colocou ${TYPES[t.t].name}${t.bolt?' parafusada':''} em ${cellName(i%5,(i/5)|0)}.`);
+  UI.flash=i;buildStep();setTimeout(()=>{if(UI.flash===i){UI.flash=null;render();}},900);
+}
+function curPid(){if(S.phase==='build')return buildPid();return S.phase==='start'?S.order[Math.min(S.placeIdx,S.order.length-1)]:S.turn;}
 function isHumanTurn(){return S&&!S.players[curPid()].bot;}
 
 async function startStep(){
@@ -1110,6 +1161,7 @@ function targets(){
   const s=new Set();if(!S)return s;
   if(UI.prompt&&UI.prompt.kind==='tunnel'){UI.prompt.options.forEach(o=>s.add(o.y*5+o.x));return s;}
   if(S.busy||!isHumanTurn())return s;
+  if(S.phase==='build'){for(let i=0;i<25;i++)if(buildAllowed(i))s.add(i);return s;}
   if(S.phase==='pave'&&S.actions>0){
     if(UI.selHand!==null)S.board.forEach((t,i)=>{if(!t)s.add(i);});
     else if(UI.swapFrom){const{x,y}=UI.swapFrom;D.forEach(([dx,dy])=>{const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<5&&b<5&&editable(S,a,b))s.add(b*5+a);});}
@@ -1137,6 +1189,7 @@ function hintText(){
     if(UI.prompt.kind==='tunnel')return `${esc(who.name)}: toque no túnel por onde quer sair.`;
     if(UI.prompt.kind==='repos')return `${esc(who.name)} foi atingido: escolha para onde seu carrinho fica virado (nunca de frente para quem bateu).`;
   }
+  if(S.phase==='build')return P.bot?'O bot está colocando uma peça…':`Montagem do tabuleiro: peça ${S.buildCount+1} de ${S.buildTarget}. Gire se quiser e toque numa casa vazia${S.buildTile&&S.buildTile.bolt?' (parafusadas não vão nas casas de entrada)':''}.`;
   if(S.phase==='start')return P.bot?'O bot está escolhendo a largada…':'Escolha uma das rotatórias laterais para largar.';
   if(S.phase==='pave')return P.bot?'O bot está pavimentando…':`Pavimentação: faça até ${S.cfg.actions} ações e depois acelere.`;
   if(S.phase==='move')return `Movimentação na marcha ${P.gear}…`;
@@ -1144,7 +1197,7 @@ function hintText(){
 }
 function renderHud(){
   const pid=curPid(),P=S.players[pid];
-  const ph={start:['Largada','ph-start'],pave:['Pavimentação','ph-pave'],move:['Movimentação','ph-move'],over:['Fim','ph-over']}[S.phase];
+  const ph={build:['Montagem','ph-start'],start:['Largada','ph-start'],pave:['Pavimentação','ph-pave'],move:['Movimentação','ph-move'],over:['Fim','ph-over']}[S.phase];
   let pips='';if(S.phase==='pave')for(let i=0;i<S.cfg.actions;i++)pips+=`<span class="pip ${i<S.actions?'on':''}"></span>`;
   let gear='';for(let g=1;g<=S.cfg.maxGear;g++)gear+=`<b class="${g===P.gear?'on':''}">${g}</b>`;
   $('#hud').innerHTML=`<div class="who" style="--c:${P.color}"><span class="dot"></span>${esc(P.name)}</div><span class="phase ${ph[1]}">${ph[0]}</span>${pips?`<div class="hgrp"><span class="label">Ações · ${S.actions} de ${S.cfg.actions}</span><div class="pips">${pips}</div></div>`:''}<div class="hgrp"><span class="label">Marcha</span><div class="gear" style="--c:${P.color}">${gear}</div></div><div class="hint">${hintText()}</div>`;
@@ -1265,6 +1318,13 @@ function fx(x,y,text,cls){
 }
 function renderControls(){
   const C=$('#controls');
+  if(S.phase==='build'&&isHumanTurn()&&!S.busy&&S.buildTile){
+    const t={...S.buildTile,rot:UI.buildRot||0},P=S.players[curPid()];
+    C.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="label">Montagem · vez de ${esc(P.name)}</span><span class="label">${S.buildCount} de ${S.buildTarget} peças</span></div>
+    <div class="hand"><div class="htile sel" title="${TYPES[t.t].name}">${tileSVG(t)}</div><div class="ctx" style="flex:1;min-width:0"><span class="msg"><b>${TYPES[t.t].name}${t.bolt?' parafusada':''}</b>. Gire como quiser e toque numa casa vazia do tabuleiro.</span>
+    <button class="btn" data-act="brot" data-d="3">↺ Girar</button><button class="btn" data-act="brot" data-d="1">↻ Girar</button></div></div>`;
+    return;
+  }
   if(S.phase!=='pave'||!isHumanTurn()||S.busy){
     const P=S.players[curPid()];
     C.innerHTML=`<div class="ctx"><span class="msg">${S.phase==='over'?'Partida encerrada.':P.bot?`Vez de <b style="color:${P.color}">${esc(P.name)}</b> (bot).`:S.phase==='start'?`Vez de <b style="color:${P.color}">${esc(P.name)}</b> posicionar o carrinho.`:'Movimentação em andamento…'}</span></div>`;
@@ -1319,6 +1379,7 @@ function renderSide(){
     `${c.bolts} peças parafusadas no tabuleiro (qualquer modelo): não podem ser alteradas.`,
     'Peça removida volta para o saco.',
     'O atingido escolhe para onde fica virado, nunca de frente para quem bateu.',
+    `Tabuleiro ${c.build==='jogadores'?'montado pelos jogadores, uma peça por vez':'sorteado'}.`,
     `Bots no nível ${(BOTLV[c.botLevel]||BOTLV.medio).name.toLowerCase()}.`,
     `Vitória: um marcador de cada adversário${c.ileso?' sem nunca ter sido atingido':''}.`
   ].map(x=>`<li>${x}</li>`).join('');
@@ -1334,6 +1395,7 @@ $('#board').addEventListener('click',e=>{
     return;
   }
   if(S.busy||!isHumanTurn())return;
+  if(S.phase==='build'){if(buildAllowed(i))placeBuild(i,UI.buildRot||0);return;}
   if(S.phase==='start')return;
   if(S.phase!=='pave')return;
   const t=S.board[i];
@@ -1361,6 +1423,7 @@ $('#prompt').addEventListener('click',e=>{
 $('#controls').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled||!S||S.busy)return;
   const act=b.dataset.act,P=S.players[S.turn];
+  if(act==='brot'){UI.buildRot=((UI.buildRot||0)+(+b.dataset.d))%4;render();return;}
   if(act==='hand'){const hi=+b.dataset.hi;UI.selHand=UI.selHand===hi?null:hi;UI.selCell=null;UI.swapFrom=null;}
   else if(act==='hrot'){const h=P.hand[UI.selHand];h.rot=(h.rot+(+b.dataset.d))%4;}
   else if(act==='discard'){doAction({k:'discard',hi:UI.selHand});return;}
@@ -1409,7 +1472,7 @@ function renderSetup(){
   SETUP.slots.forEach((s,i)=>{$('#name-'+i).value=s.name;$('#type-'+i).value=s.type;$('#model-'+i).value=s.model||MODEL_DEF[i];$('#pic-'+i).innerHTML=carSVG(COLORS[i].c,s.model||MODEL_DEF[i]);$('#slot-'+i).classList.toggle('off',s.type==='off');});
   const c=SETUP.cfg;
   $('#cfg-hand').value=c.hand;$('#cfg-actions').value=c.actions;$('#cfg-gear').value=c.maxGear;
-  $('#cfg-bot').value=c.botLevel||'medio';$('#bot-desc').textContent=BOT_DESC[c.botLevel||'medio'];$('#cfg-refill').checked=c.refill;$('#cfg-ileso').checked=c.ileso;$('#cfg-bolts').value=c.bolts;$('#cfg-fill').value=c.fill;
+  $('#cfg-bot').value=c.botLevel||'medio';$('#bot-desc').textContent=BOT_DESC[c.botLevel||'medio'];$('#cfg-refill').checked=c.refill;$('#cfg-ileso').checked=c.ileso;$('#cfg-bolts').value=c.bolts;$('#cfg-build').value=c.build||'sorteio';$('#cfg-fill').value=c.fill;
   for(const k in TYPES)$('#count-'+k).value=c.counts[k];
   updateTotal();
 }
@@ -1419,7 +1482,7 @@ function readSetup(){
   const num=(id,min,max,def)=>{const v=parseInt($(id).value,10);return isNaN(v)?def:Math.max(min,Math.min(max,v));};
   const c=SETUP.cfg;
   c.hand=num('#cfg-hand',1,6,3);c.actions=num('#cfg-actions',0,6,3);c.maxGear=num('#cfg-gear',2,8,5);
-  c.botLevel=$('#cfg-bot').value;$('#bot-desc').textContent=BOT_DESC[c.botLevel];c.refill=$('#cfg-refill').checked;c.ileso=$('#cfg-ileso').checked;c.bolts=num('#cfg-bolts',0,12,3);c.fill=$('#cfg-fill').value;
+  c.botLevel=$('#cfg-bot').value;$('#bot-desc').textContent=BOT_DESC[c.botLevel];c.refill=$('#cfg-refill').checked;c.ileso=$('#cfg-ileso').checked;c.bolts=num('#cfg-bolts',0,12,3);c.build=$('#cfg-build').value;c.fill=$('#cfg-fill').value;
   for(const k in TYPES)c.counts[k]=num('#count-'+k,0,40,DEF_COUNTS[k]);
   updateTotal();saveSetup();$('#setup-err').textContent='';
 }
