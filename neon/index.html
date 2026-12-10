@@ -1086,7 +1086,11 @@ function grassC(t){
   const out=`<defs><clipPath id="gcl${key}"><rect x=".6" y=".6" width="98.8" height="98.8" rx="3.5"/></clipPath><radialGradient id="gCl" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#2be4ff" stop-opacity="0"/><stop offset=".75" stop-color="#2be4ff" stop-opacity=".06"/><stop offset="1" stop-color="#ff3fb4" stop-opacity=".16"/></radialGradient></defs><g clip-path="url(#gcl${key})"><rect width="100" height="100" fill="#06140c"/><image href="${GRASS_IMG}" x="${ox}" y="${oy}" width="200" height="200" preserveAspectRatio="none"/><g fill="none" stroke-linecap="round">${bl}</g><rect width="100" height="100" fill="url(#gCl)"/></g>`;
   grassCache.set(key,out);return out;
 }
-function tileSVG(t){
+let SVGUID=0;
+// ids únicos por desenho: um <svg> escondido (ex.: lista de peças do menu) não pode "roubar" os gradientes dos outros
+function uniqIds(s){const n=++SVGUID;return s.replace(/id="([^"]+)"/g,(m,a)=>`id="${a}_${n}"`).replace(/url\(#([^)]+)\)/g,(m,a)=>`url(#${a}_${n})`);}
+function tileSVG(t){return uniqIds(tileSVG0(t));}
+function tileSVG0(t){
   const d=TYPES[t.t];
   const edge=d.boost?'#ff6a2a':d.tunnel!==undefined?'#2be4ff':d.hub?'#ffc53d':'#ff3fb4';
   const seg=(a,b)=>{const[ax,ay]=MID[a],[bx,by]=MID[b];return (a+2)%4===b?`M${ax} ${ay}L${bx} ${by}`:`M${ax} ${ay}Q50 50 ${bx} ${by}`;};

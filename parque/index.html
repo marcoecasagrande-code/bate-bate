@@ -1063,7 +1063,11 @@ async function runMove(pid,plan){
 }
 
 /* ---------- Rendering ---------- */
-function tileSVG(t){
+let SVGUID=0;
+// ids únicos por desenho: um <svg> escondido (ex.: lista de peças do menu) não pode "roubar" os gradientes dos outros
+function uniqIds(s){const n=++SVGUID;return s.replace(/id="([^"]+)"/g,(m,a)=>`id="${a}_${n}"`).replace(/url\(#([^)]+)\)/g,(m,a)=>`url(#${a}_${n})`);}
+function tileSVG(t){return uniqIds(tileSVG0(t));}
+function tileSVG0(t){
   const d=TYPES[t.t];
   const edge=d.boost?'#ff8a1e':d.tunnel!==undefined?'#35c4b0':d.hub?'#ffc94a':'#e8443a';
   const seg=(a,b)=>{const[ax,ay]=MID[a],[bx,by]=MID[b];return (a+2)%4===b?`M${ax} ${ay}L${bx} ${by}`:`M${ax} ${ay}Q50 50 ${bx} ${by}`;};
